@@ -40,9 +40,6 @@ export default function LoginClient() {
 
       toast.success("✅ 로그인되었습니다")
 
-      // ✅ 세션이 실제로 생성됐는지 한 번 확인 (안전용)
-      await fetch("/api/debug/session", { cache: "no-store" });
-
       // ✅ 1차: App Router 이동
       router.replace(nextPath);
       router.refresh();

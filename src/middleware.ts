@@ -19,10 +19,9 @@ function isStaticAsset(pathname: string) {
   );
 }
 
-// ✅ 공개 API: 로그인 + 디버그(점검) + 크루원 조회 엔드포인트
+// ✅ 공개 API: 로그인 + 크루원 조회 엔드포인트
 function isPublicApi(pathname: string) {
   if (pathname === "/api/auth/login") return true;
-  if (pathname.startsWith("/api/debug/")) return true;
   if (pathname.startsWith("/api/my/")) return true; // 크루원 조회 API 허용
   return false;
 }
