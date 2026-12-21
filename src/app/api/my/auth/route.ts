@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { readSheetObjects } from "@/lib/server/googleSheets";
+import { MAX_FAILS, LOCK_MINUTES, getLockRemainingMinutes, recordFailure, resetFailures } from "@/lib/server/myAuthLock";
 
 type MemberRow = {
   member_id?: string;
@@ -104,6 +105,19 @@ export async function POST(req: Request) {
       );
     }
 
+    // ✅ 시도 횟수 제한: 잠겨 있으면 회원 조회 전에 차단
+    const lockedMin = await getLockRemainingMinutes(name);
+    if (lockedMin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "LOCKED",
+          message: `입력 오류가 ${MAX_FAILS}회 누적되어 조회가 잠시 제한됐어요. ${lockedMin}분 후 다시 시도하거나 운영진에게 문의해 주세요.`,
+        },
+        { status: 429, headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
+    }
+
     const members = (await readSheetObjects("Members")) as MemberRow[];
 
     const target = members.find((m) => {
@@ -129,8 +143,25 @@ export async function POST(req: Request) {
         );
       }
 
+      // ✅ 틀린 입력 1회 기록 → MAX_FAILS회째면 잠금
+      const fail = await recordFailure(name);
+      if (fail.locked) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "LOCKED",
+            message: `입력 오류가 ${MAX_FAILS}회 누적되어 조회가 잠시 제한됐어요. ${LOCK_MINUTES}분 후 다시 시도하거나 운영진에게 문의해 주세요.`,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store, max-age=0" } }
+        );
+      }
+
       return NextResponse.json(
-        { ok: false, code: "NOT_FOUND", message: "일치하는 정보를 찾을 수 없습니다. 입력값을 확인해 주세요." },
+        {
+          ok: false,
+          code: "NOT_FOUND",
+          message: `일치하는 정보를 찾을 수 없습니다. 입력값을 확인해 주세요. (남은 시도 ${fail.remaining}회)`,
+        },
         { status: 404 }
       );
     }
@@ -141,6 +172,9 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
+
+    // ✅ 성공 → 실패 횟수 초기화
+    await resetFailures(name);
 
     // ✅ member_id 조작 방지: 짧은 만료 토큰 발급
     const now = Date.now();

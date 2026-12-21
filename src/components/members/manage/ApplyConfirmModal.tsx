@@ -114,15 +114,16 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.message ?? "요청 처리 실패 (${res.status})");
+        throw new Error(data?.message ?? `요청 처리 실패 (${res.status})\n다시 등록해 주세요.`);
       }
 
       onApplied?.();
       onClose();
     } catch (e) {
-      setErrorMsg(
-        e instanceof Error ? e.message : "알 수 없는 오류가 발생했습니다.",
-      );
+      const msg = e instanceof Error ? e.message : "알 수 없는 오류가 발생했습니다.";
+      setErrorMsg(msg);
+      // ✅ 실패 시 알림창으로 즉시 안내 (아무것도 반영되지 않았으니 다시 등록하도록)
+      window.alert(`반영되지 않았습니다.\n\n${msg}`);
     } finally {
       setSubmitting(false);
     }
@@ -196,7 +197,7 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
         </div>
 
         {errorMsg && (
-          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="mt-3 whitespace-pre-line rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {errorMsg}
           </div>
         )}

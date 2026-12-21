@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
+import { MIN_QUARTER_SCORE, MIN_HALF_SCORE_OB } from "@/lib/attendanceRules";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID;
 const CLIENT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
@@ -109,7 +110,8 @@ function toISODateFromDot(dateRaw: string) {
   if (!s) return "";
 
   const compact = s.replace(/\s+/g, "");
-  const parts = compact.split(".").filter(Boolean);
+  // "2026-10-24" / "2026.10.24" / "2026/10/24" / "2026. 10. 24" 모두 허용
+  const parts = compact.split(/[.\-/]/).filter(Boolean);
   if (parts.length < 3) return "";
 
   const y = Number(parts[0]);
@@ -217,12 +219,12 @@ export async function GET(req: Request) {
 
         if (attendanceUnder === "quarter") {
           if (!(role === "운영진" || role === "정회원" || role === "준회원")) return false;
-          return total < 4;
+          return total < MIN_QUARTER_SCORE;
         }
 
         // half (OB)
         if (role !== "OB") return false;
-        return total < 6;
+        return total < MIN_HALF_SCORE_OB;
       });
     }
 

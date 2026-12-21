@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { FIELD_BASE, cx } from '@/components/ui/fieldStyles';
 import Segmented from '@/components/ui/Segmented';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { kstNow } from '@/lib/kstNow';
+import { MIN_QUARTER_SCORE, MIN_HALF_SCORE_OB } from '@/lib/attendanceRules';
 
 type AttendanceType = '정상' | '지각' | '불참';
 
@@ -66,8 +68,6 @@ type MemberAttendanceRow = {
 };
 
 /* ------------------------ 설정(여기만 바꾸면 됨) ------------------------ */
-const MIN_QUARTER_SCORE = 4; // 운영진/정회원/준회원 분기
-const MIN_HALF_SCORE_OB = 6; // OB 반기
 /* ---------------------------------------------------------------------- */
 
 /* ---------------- 유틸 ---------------- */
@@ -235,7 +235,7 @@ export default function MemberView({ initialSortKey = 'name', initialSortDir = '
   }, [activeMembers]);
 
   const thisQuarterSessions = useMemo(() => {
-    const now = new Date();
+    const now = kstNow();
     const y = now.getFullYear();
     const q = getQuarter(now.getMonth());
 
@@ -247,7 +247,7 @@ export default function MemberView({ initialSortKey = 'name', initialSortDir = '
   }, [sessions]);
 
   const thisHalfSessions = useMemo(() => {
-    const now = new Date();
+    const now = kstNow();
     const y = now.getFullYear();
     const half = getHalf(now.getMonth()) as 1 | 2;
 
@@ -308,7 +308,7 @@ export default function MemberView({ initialSortKey = 'name', initialSortDir = '
   }, [thisHalfSessions, activeMembers, nameToMemberId]);
 
   const isNewbieMember = useMemo(() => {
-    const now = new Date();
+    const now = kstNow();
     const nowY = now.getFullYear();
     const nowM = now.getMonth() + 1;
 

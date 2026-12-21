@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
+import { MIN_QUARTER_SCORE, MIN_HALF_SCORE_OB } from "@/lib/attendanceRules";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID;
 const CLIENT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
@@ -112,7 +113,8 @@ function toISODateFromDot(dateRaw: string) {
   if (!s) return "";
 
   const compact = s.replace(/\s+/g, "");
-  const parts = compact.split(".").filter(Boolean);
+  // "2026-10-24" / "2026.10.24" / "2026/10/24" / "2026. 10. 24" 모두 허용
+  const parts = compact.split(/[.\-/]/).filter(Boolean);
   if (parts.length < 3) return "";
 
   const y = Number(parts[0]);
@@ -138,44 +140,93 @@ function colIndexToA1(colIndex: number) {
 }
 
 /** =========================================
- * ✅ member_id 행 찾아서 patch 컬럼만 업데이트
+ * ✅ 여러 회원의 여러 칸을 "한 번의 요청"으로 업데이트 (전부 반영 or 전부 실패)
+ *  - 대상 행/컬럼을 먼저 전부 찾고, 하나라도 없으면 아무것도 쓰지 않고 에러
+ *  - Sheets values.batchUpdate는 요청 하나가 통째로 적용/실패한다
+ *  - 롤백용으로 변경 전 값을 함께 돌려준다
  * ========================================= */
-async function updateMemberRowById(memberId: string, patch: Record<string, string>) {
+type CellWrite = { range: string; values: string[][] };
+
+function buildMemberCellWrites(
+  headers: string[],
+  rows: MemberRow[],
+  patches: { memberId: string; patch: Record<string, string> }[],
+): { writes: CellWrite[]; rollback: CellWrite[] } {
+  if (headers.indexOf("member_id") < 0) throw new Error("Members 시트에 member_id 컬럼이 없습니다.");
+
+  const writes: CellWrite[] = [];
+  const rollback: CellWrite[] = [];
+
+  for (const { memberId, patch } of patches) {
+    const rowIndex = rows.findIndex((r) => (r["member_id"] ?? "").trim() === memberId.trim());
+    if (rowIndex < 0) throw new Error(`member_id=${memberId} 를 찾을 수 없습니다.`);
+    const sheetRowNumber = rowIndex + 2; // header=1행
+
+    for (const [key, value] of Object.entries(patch)) {
+      const col = headers.indexOf(key);
+      if (col < 0) throw new Error(`Members 시트에 '${key}' 컬럼이 없습니다.`);
+      const range = `${MEMBERS_SHEET}!${colIndexToA1(col)}${sheetRowNumber}`;
+      writes.push({ range, values: [[String(value ?? "")]] });
+      rollback.push({ range, values: [[String(rows[rowIndex]?.[key] ?? "")]] });
+    }
+  }
+
+  return { writes, rollback };
+}
+
+async function batchWrite(data: CellWrite[]) {
+  if (data.length === 0) return;
   const sheets = getSheetsClient();
-
-  const { headers, rows } = await readSheetAsRows(MEMBERS_SHEET, "A1:Z");
-  const idCol = headers.indexOf("member_id");
-  if (idCol < 0) throw new Error("Members 시트에 member_id 컬럼이 없습니다.");
-
-  const rowIndex = rows.findIndex((r) => (r["member_id"] ?? "").trim() === memberId.trim());
-  if (rowIndex < 0) throw new Error(`member_id=${memberId} 를 찾을 수 없습니다.`);
-
-  // header가 1행이므로 데이터 첫 행은 2행
-  const sheetRowNumber = rowIndex + 2;
-
-  const data: { range: string; values: string[][] }[] = [];
-
-  for (const [key, value] of Object.entries(patch)) {
-    const col = headers.indexOf(key);
-    if (col < 0) continue; // 시트에 없는 컬럼이면 무시(안전)
-    const colLetter = colIndexToA1(col);
-    data.push({
-      range: `${MEMBERS_SHEET}!${colLetter}${sheetRowNumber}`,
-      values: [[String(value ?? "")]],
-    });
-  }
-
-  if (data.length === 0) {
-    throw new Error("반영할 컬럼이 없습니다. (시트 헤더와 patch 키를 확인하세요)");
-  }
-
   await sheets.spreadsheets.values.batchUpdate({
     spreadsheetId: SHEET_ID!,
-    requestBody: {
-      valueInputOption: "RAW",
-      data,
-    },
+    requestBody: { valueInputOption: "RAW", data },
   });
+}
+
+/**
+ * Members 변경 + 이력 기록을 "전부 성공했을 때만" 남긴다.
+ * 1) Members 일괄 변경 (한 요청)
+ * 2) 이력 append
+ * 3) 2)가 실패하면 1)을 변경 전 값으로 되돌림
+ */
+async function applyMembersWithHistory(
+  headers: string[],
+  rows: MemberRow[],
+  patches: { memberId: string; patch: Record<string, string> }[],
+  historyRows: (string | number)[][],
+): Promise<{ ok: true } | { ok: false; message: string; rollbackFailed?: boolean }> {
+  let built: { writes: CellWrite[]; rollback: CellWrite[] };
+  try {
+    built = buildMemberCellWrites(headers, rows, patches);
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "변경 대상을 확인하지 못했습니다." };
+  }
+
+  try {
+    await batchWrite(built.writes);
+  } catch (e) {
+    console.error("[members/update] Members 일괄 변경 실패", e);
+    return { ok: false, message: "회원 정보 변경 중 오류가 발생해 아무것도 반영되지 않았습니다." };
+  }
+
+  try {
+    await appendRows(MEMBER_INFO_HISTORY_SHEET, historyRows);
+  } catch (e) {
+    console.error("[members/update] 이력 기록 실패 → 롤백 시도", e);
+    try {
+      await batchWrite(built.rollback);
+      return { ok: false, message: "변경 이력 기록에 실패해 변경 내용을 모두 되돌렸습니다." };
+    } catch (e2) {
+      console.error("[members/update] 롤백 실패", e2);
+      return {
+        ok: false,
+        rollbackFailed: true,
+        message: "변경 이력 기록에 실패했고, 되돌리기도 실패했습니다. Members 시트에서 대상 회원의 값을 직접 확인해 주세요.",
+      };
+    }
+  }
+
+  return { ok: true };
 }
 
 /** =========================================
@@ -287,14 +338,14 @@ export async function GET(req: Request) {
         const total = sumByMember.get(memberId) ?? 0;
 
         if (attendanceUnder === "quarter") {
-          // 운영진/정회원/준회원: 분기 4점 미달자
+          // 운영진/정회원/준회원: 분기 MIN_QUARTER_SCORE점 미달자
           if (!(role === "운영진" || role === "정회원" || role === "준회원")) return false;
-          return total < 4;
+          return total < MIN_QUARTER_SCORE;
         }
 
-        // half: OB 반기 6점 미달자
+        // half: OB 반기 MIN_HALF_SCORE_OB점 미달자
         if (role !== "OB") return false;
-        return total < 6;
+        return total < MIN_HALF_SCORE_OB;
       });
     }
 
@@ -386,16 +437,56 @@ export async function POST(req: Request) {
     }
 
     // ✅ Members 1번 로드해서 before_value + name 확보
-    const { rows: members } = await readSheetAsRows(MEMBERS_SHEET, "A1:Z");
+    const { headers: memberHeaders, rows: members } = await readSheetAsRows(MEMBERS_SHEET, "A1:Z");
     const memberMap = new Map<string, MemberRow>();
     for (const m of members) {
       const id = String(m["member_id"] ?? "").trim();
       if (id) memberMap.set(id, m);
     }
 
-    const changedAt = nowKSTString();
+    // ✅ 변경자는 활동 중인 운영진만 허용
+    const isStaff = members.some(
+      (m) =>
+        String(m["name"] ?? "").trim() === changedBy &&
+        String(m["role"] ?? "").trim() === "운영진" &&
+        normalizeBool(m["is_active"] ?? "")
+    );
+    if (!isStaff) {
+      return NextResponse.json(
+        { ok: false, message: `'${changedBy}'은(는) 운영진 명단에 없는 이름입니다. 운영진 본인 이름을 정확히 입력해 주세요.` },
+        { status: 403 }
+      );
+    }
 
-    // ✅ ROLE_STATUS: role 업데이트 + History append
+    // ✅ 대상이 모두 존재하는지 먼저 확인 (하나라도 없으면 아무것도 반영하지 않음)
+    const missingIds = targetMemberIds.filter((id) => !memberMap.has(id));
+    if (missingIds.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `다음 회원을 찾을 수 없어 아무것도 반영하지 않았습니다: ${missingIds.join(", ")}\n목록을 새로고침한 뒤 다시 등록해 주세요.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const changedAt = nowKSTString();
+    const targetNames = targetMemberIds.map((id) => String(memberMap.get(id)?.["name"] ?? id).trim());
+
+    const failResponse = (r: { message: string; rollbackFailed?: boolean }) =>
+      NextResponse.json(
+        {
+          ok: false,
+          rollbackFailed: !!r.rollbackFailed,
+          failedNames: targetNames,
+          message: r.rollbackFailed
+            ? `${r.message}\n대상: ${targetNames.join(", ")}`
+            : `${r.message}\n대상(${targetNames.length}명): ${targetNames.join(", ")}\n다시 등록해 주세요.`,
+        },
+        { status: 500 }
+      );
+
+    // ✅ ROLE_STATUS: role 업데이트 + History append (전부 성공했을 때만 남음)
     if (mode === "ROLE_STATUS") {
       const actionToRole: Record<string, MemberRole | null> = {
         PROMOTE_TO_STAFF: "운영진",
@@ -417,6 +508,7 @@ export async function POST(req: Request) {
         );
       }
 
+      const patches: { memberId: string; patch: Record<string, string> }[] = [];
       const historyRows: (string | number)[][] = [];
 
       for (const memberId of targetMemberIds) {
@@ -424,10 +516,7 @@ export async function POST(req: Request) {
         const name = String(row?.["name"] ?? "").trim();
         const beforeRole = String(row?.["role"] ?? "").trim();
 
-        await updateMemberRowById(memberId, {
-          role: nextRole,
-          last_updated_at: changedAt,
-        });
+        patches.push({ memberId, patch: { role: nextRole, last_updated_at: changedAt } });
 
         // history_id | member_id | name | action_type | action_detail | before_value | after_value | changed_by | changed_at | note
         historyRows.push([
@@ -444,11 +533,12 @@ export async function POST(req: Request) {
         ]);
       }
 
-      await appendRows(MEMBER_INFO_HISTORY_SHEET, historyRows);
+      const result = await applyMembersWithHistory(memberHeaders, members, patches, historyRows);
+      if (!result.ok) return failResponse(result);
       return NextResponse.json({ ok: true });
     }
 
-    // ✅ PROFILE_EDIT: 특정 필드 업데이트 + History append
+    // ✅ PROFILE_EDIT: 특정 필드 업데이트 + History append (전부 성공했을 때만 남음)
     if (mode === "PROFILE_EDIT") {
       if (targetMemberIds.length !== 1) {
         return NextResponse.json(
@@ -482,26 +572,13 @@ export async function POST(req: Request) {
       const name = String(row?.["name"] ?? "").trim();
       const before = String(row?.[field] ?? "").trim();
 
-      await updateMemberRowById(memberId, {
-        [field]: afterValue,
-        last_updated_at: changedAt,
-      } as Record<string, string>);
-
-      await appendRows(MEMBER_INFO_HISTORY_SHEET, [
-        [
-          makeHistoryId(),
-          memberId,
-          name,
-          "PROFILE_EDIT",
-          action,
-          before,
-          afterValue,
-          changedBy,
-          changedAt,
-          "",
-        ],
-      ]);
-
+      const result = await applyMembersWithHistory(
+        memberHeaders,
+        members,
+        [{ memberId, patch: { [field]: afterValue, last_updated_at: changedAt } }],
+        [[makeHistoryId(), memberId, name, "PROFILE_EDIT", action, before, afterValue, changedBy, changedAt, ""]]
+      );
+      if (!result.ok) return failResponse(result);
       return NextResponse.json({ ok: true });
     }
 
@@ -511,6 +588,9 @@ export async function POST(req: Request) {
     );
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Unknown error";
-    return NextResponse.json({ ok: false, message: msg }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, message: `처리 중 오류가 발생해 반영하지 못했습니다: ${msg}\n다시 등록해 주세요.` },
+      { status: 500 }
+    );
   }
 }

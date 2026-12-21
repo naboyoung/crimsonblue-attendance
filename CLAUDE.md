@@ -50,10 +50,13 @@ npm run lint     # ESLint 실행
 | `AttendanceHistory` | attendance_id, session_id, date, meeting_type, gym_name, writer, member_id, name, preregistered, attendance_type, **score**, created_at, note | 출석 기록 (행 단위 append) |
 | `ScoreRule` | role, meeting_type, preregistered, attendance_type, score | 출석 점수 룩업 테이블 |
 | `Settings` | key, value, updated_at | 운영 설정 (admin_password_hash 등) |
+| `MyAuthLock` | name, fail_count, locked_until, updated_at | 크루원 자기 조회 실패 횟수·잠금 (운영진이 행을 지우면 즉시 해제) |
 | `AdminConfig` | key, value, note | 크루원 조회 기능 ON/OFF 등 |
 | `CalendarMemo` | memo_id, date, meeting_type, assignee, gym_name, max_people, updated_at, is_deleted | 캘린더 일정 (소프트 삭제) |
 | `MemberInfoHistory` | history_id, changed_at, changed_by, member_id, change_kind, item, before_json, after_json | 회원정보 변경 이력 |
 | `GymList` | gym_name, branch_name | 암장 목록 |
+
+`Members.is_active`는 **시트 수식**(role이 운영진/정회원/준회원/OB면 TRUE, 휴면/탈퇴면 FALSE)으로 계산된다. 코드는 role만 바꾸고 is_active는 쓰지 않는다. 시트에 행을 수기로 추가할 때는 D열 수식도 함께 복사해야 한다.
 
 **컬럼 순서가 코드와 1:1로 맞아야 한다.** `appendRows`로 신규 행 추가 시 하드코딩된 배열 순서로 삽입하므로, 시트 컬럼 순서 변경 시 관련 서비스 파일도 함께 수정해야 한다.
 
@@ -84,7 +87,10 @@ Page (Client)
 
 - **`googleSheets.ts`**: `readSheetObjects`, `updateRowByKey`, `upsertRowByCompositeKey`, `appendRows`, `nowKSTString` 등 공통 유틸. **모든 시간은 KST(UTC+9)**로 저장.
 - **`attendanceService.ts`**: 출석 등록 시 Members + ScoreRule 시트를 참조해 score를 자동 계산 후 AttendanceHistory에 append.
-- **`memberManageService.ts`**: 회원 등급/상태 변경 및 신규 등록. 작성자가 `운영진`인지 시트에서 매번 검증.
+- **`app/api/members/update/route.ts`**: 회원 등급/상태 변경·개인정보 수정. 변경자가 활동 중인 `운영진`인지 검증하고, Members 변경(한 번의 batchUpdate)과 MemberInfoHistory 기록이 **모두 성공했을 때만** 남긴다. 이력 기록 실패 시 Members를 변경 전 값으로 롤백.
+- **`myAuthLock.ts`**: 크루원 자기 조회 시도 횟수 제한. 같은 이름으로 3회 틀리면 15분 잠금 (`MyAuthLock` 시트). 시트 오류 시에는 조회를 막지 않음.
+- **`src/lib/kstNow.ts`**: 분기/반기 판정용 KST "지금". 서버(UTC)에서도 한국 날짜 기준으로 계산.
+- **`src/lib/attendanceRules.ts`**: 출석 커트라인 상수(분기 4점 / OB 반기 6점). 기준 변경 시 여기만 수정.
 - **`settingsStore.ts`**: Settings 시트를 key-value 스토어로 사용. 비밀번호 해시 저장/검증.
 - **`calendarMemoService.ts`**: CalendarMemo 시트 CRUD. 삭제는 `is_deleted: "TRUE"` 소프트 삭제.
 
@@ -113,7 +119,7 @@ BottomNav는 `/my` 경로에서 자동으로 숨겨진다.
 ## API 응답 규칙
 
 대부분의 API는 `{ ok: true, data: ... }` / `{ ok: false, message: "..." }` 형태를 사용한다.  
-`src/lib/useApi.ts`의 `useApi` 훅은 `json?.success`를 확인하는데, 실제 API는 `ok`를 반환하므로 **이 훅은 최신 API에서 동작하지 않는다**. 새 클라이언트 코드는 직접 `fetch`를 쓰는 패턴을 따른다.
+클라이언트 코드는 `fetch`를 직접 호출하고 `json.ok`를 확인하는 패턴을 따른다.
 
 ---
 
@@ -134,5 +140,4 @@ BottomNav는 `/my` 경로에서 자동으로 숨겨진다.
 - **동명이인**: `memberByName` 맵은 동명이인 시 마지막 값으로 덮어씀. 현재 정책상 동명이인 없다고 가정.
 - **신규 회원 중복 체크**: 이름 기준으로만 중복 방지.
 - **`ADMIN_PASSWORD`**: 부트스트랩 후 제거 또는 변경 권장.
-- **`useApi` 훅 불일치**: `src/lib/useApi.ts`는 `json.success`를 체크하지만 API는 `json.ok`를 반환함. 현재는 새 코드에서 직접 fetch를 사용하는 방식으로 우회됨.
 - **시트 컬럼 순서 하드코딩**: `appendRows` 호출부에서 배열 인덱스로 컬럼을 지정함. 시트 컬럼 순서 변경 시 반드시 코드도 함께 수정해야 함.

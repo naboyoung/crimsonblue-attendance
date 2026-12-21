@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { readSheetObjects } from "@/lib/server/googleSheets";
+import { kstNow } from "@/lib/kstNow";
+import { MIN_QUARTER_SCORE, MIN_HALF_SCORE_OB } from "@/lib/attendanceRules";
 
 type MemberRow = {
   member_id?: string;
@@ -113,27 +115,27 @@ function getRuleByRole(roleRaw: string | undefined): {
   if (role === "OB") {
     return {
       period: "half",
-      threshold: 6,
+      threshold: MIN_HALF_SCORE_OB,
       label: "이번반기",
-      guidanceText: "OB는 반기별로 6점 이상이어야 해요.",
+      guidanceText: `OB는 반기별로 ${MIN_HALF_SCORE_OB}점 이상이어야 해요.`,
     };
   }
 
   if (role === "준회원") {
     return {
       period: "quarter",
-      threshold: 4,
+      threshold: MIN_QUARTER_SCORE,
       label: "이번분기",
-      guidanceText: "준회원은 분기별로 4점 이상이어야 해요.",
+      guidanceText: `준회원은 분기별로 ${MIN_QUARTER_SCORE}점 이상이어야 해요.`,
     };
   }
 
   // 정회원/운영진/그 외(빈값 포함) → 분기 룰로 판정
   return {
     period: "quarter",
-    threshold: 4,
+    threshold: MIN_QUARTER_SCORE,
     label: "이번분기",
-    guidanceText: role === "정회원" ? "정회원은 분기별로 4점 이상이어야 해요." : null,
+    guidanceText: role === "정회원" ? `정회원은 분기별로 ${MIN_QUARTER_SCORE}점 이상이어야 해요.` : null,
   };
 }
 
@@ -175,7 +177,7 @@ export async function POST(req: Request) {
       role === "휴면" ? "휴면회원입니다." : role === "탈퇴" ? "탈퇴회원입니다." : null;
 
     const rule = getRuleByRole(role);
-    const now = new Date();
+    const now = kstNow();
     const rangeStart = rule.period === "half" ? startOfHalf(now) : startOfQuarter(now);
     const rangeEndExclusive = rule.period === "half" ? endOfHalfExclusive(now) : endOfQuarterExclusive(now);
 

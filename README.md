@@ -26,8 +26,8 @@
 flowchart TD
   A[운영진 모바일 웹] --> M
   B[크루원 자기 조회 /my] --> M
-  M[middleware.ts<br/>HMAC 세션 쿠키 검증] --> R[Route Handlers<br/>src/app/api/** · 22개]
-  R --> S[Service Layer<br/>attendance · memberManage · calendarMemo · settingsStore]
+  M[middleware.ts<br/>HMAC 세션 쿠키 검증] --> R[Route Handlers<br/>src/app/api/** · 19개]
+  R --> S[Service Layer<br/>attendance · calendarMemo · settingsStore · myAuthLock]
   S --> G[googleSheets.ts<br/>서비스 계정 JWT · read / append / updateRowByKey]
   G --> D[(Google Sheets<br/>탭 8개)]
 ```
@@ -46,11 +46,12 @@ API 라우트 → 서비스 → 시트 접근 레이어를 분리해, 저장소�
 | `CalendarMemo` | 일정 메모 (소프트 삭제) |
 | `GymList` | 암장 목록 |
 | `Settings` | 관리자 비밀번호 해시 등 |
+| `MyAuthLock` | 크루원 자기 조회 실패 횟수·잠금 |
 
 ### 인증
 
 - **운영진**: 비밀번호 bcrypt 해시를 `Settings` 시트에 저장 → 로그인 시 `issuedAt.nonce.HMAC-SHA256` 토큰을 HttpOnly 쿠키(7일)로 발급 → 미들웨어가 모든 요청에서 서명·만료 검증
-- **크루원**: 이름 + 전화번호 뒷자리 확인 후 10분짜리 서명 토큰 발급
+- **크루원**: 이름 + 전화번호 뒷자리 확인 후 10분짜리 서명 토큰 발급 (같은 이름으로 3회 틀리면 15분 잠금)
 
 ## 기술 선택과 트레이드오프
 

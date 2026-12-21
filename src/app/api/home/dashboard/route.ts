@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readSheetObjects } from "@/lib/server/googleSheets";
+import { kstNow } from "@/lib/kstNow";
 
 const ACTIVE_ROLES = ["운영진", "정회원", "준회원", "OB"] as const;
 type ActiveRole = (typeof ACTIVE_ROLES)[number];
@@ -69,7 +70,7 @@ export async function GET() {
     }
 
     // ── 2) 이번 분기 점수 집계 ────────────────────────────────
-    const now = new Date();
+    const now = kstNow();
     const qStart = startOfQuarter(now);
     const qEnd = endOfQuarterExclusive(now);
 
