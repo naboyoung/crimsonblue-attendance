@@ -22,7 +22,8 @@ export default function AttendanceOverviewLayout({
     pathname.includes('/member') ? 'member' : 'session';
 
   return (
-    <PageShell>
+    // 좌우 여백은 attendance/layout에서 이미 주므로 중복 제거
+    <PageShell className="px-0">
       <div className="mt-4 pb-24">
         {/* 출석현황 압축 헤더 */}
         <div className="flex items-center justify-between">

@@ -48,21 +48,21 @@ export default function AttendanceBasicInfoSection({
     <section className="space-y-4">
       {/* ✅ 날짜 + 회차 (한 줄) */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="grid gap-2">
+        <div className="grid min-w-0 grid-cols-1 gap-2">
           <label className="text-sm font-semibold text-slate-900">날짜 *</label>
           <Input
             type="date"
             value={date}
             onChange={(e) => onDateChange(e.target.value)}
-            // ✅ type=date 브라우저 기본 룩 억제
-            className="appearance-none"
+            // ✅ type=date 브라우저 기본 룩 억제 + 기본 폭 때문에 옆 칸을 침범하지 않게
+            className="min-w-0 appearance-none"
           />
         </div>
 
-        <div className="grid gap-2">
+        <div className="grid min-w-0 grid-cols-1 gap-2">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-sm font-semibold text-slate-900">회차 *</label>
-            <span className="text-xs text-slate-500">(최근회차: {recentSessionId ?? '-'})</span>
+            <label className="whitespace-nowrap text-sm font-semibold text-slate-900">회차 *</label>
+            <span className="whitespace-nowrap text-xs text-slate-500">(최근회차: {recentSessionId ?? '-'})</span>
           </div>
 
           <Input
