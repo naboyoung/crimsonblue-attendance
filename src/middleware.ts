@@ -26,8 +26,29 @@ function isPublicApi(pathname: string) {
   return false;
 }
 
+// ✅ 로그인 후 이동할 경로: 같은 사이트의 경로만 허용
+function safeNextUrl(req: NextRequest) {
+  const home = new URL("/", req.nextUrl.origin);
+  try {
+    const url = new URL(req.nextUrl.searchParams.get("next") || "/", home);
+    if (url.origin !== home.origin || url.pathname === "/login") return home;
+    return url;
+  } catch {
+    return home;
+  }
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+
+  // 0) 이미 로그인된 상태면 로그인 화면 대신 앱으로 보낸다
+  if (pathname === "/login") {
+    const session = req.cookies.get(getCookieName())?.value;
+    if (session) {
+      const { ok } = await verifySessionToken(process.env.AUTH_SECRET ?? "", session);
+      if (ok) return NextResponse.redirect(safeNextUrl(req));
+    }
+  }
 
   // 1) 정적 / 공개 페이지는 통과 (✅ isPublicPage 함수 사용)
   if (isStaticAsset(pathname) || isPublicPage(pathname)) {
