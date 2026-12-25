@@ -1,46 +1,37 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ROLE_ACTIONS, isRoleStatusAction, type RoleStatusAction } from "@/lib/roleTransitions";
 
 export type ConfirmTarget = {
   member_id: string;
   name: string;
+  role: string;
 };
 
 type Mode = "ROLE_STATUS" | "PROFILE_EDIT";
 
-type RoleStatusAction =
-  | "PROMOTE_TO_STAFF"
-  | "DEMOTE_FROM_STAFF"
-  | "SET_DORMANT"
-  | "UNSET_DORMANT_TO_REGULAR"
-  | "SET_WITHDRAWN"
-  | "SET_ASSOCIATE"
-  | "UNSET_ASSOCIATE_TO_REGULAR"
-  | "SET_OB"
-  | "UNSET_OB_TO_REGULAR";
-
 type ProfileEditAction = "UPDATE_PHONE" | "UPDATE_REGION" | "UPDATE_LEVEL";
 
 export type ApplyConfirmModalProps = {
-  open: boolean;
   onClose: () => void;
 
   mode: Mode;
   targets: ConfirmTarget[];
 
   actionLabel: string;
-  action: RoleStatusAction | ProfileEditAction;
+  action: RoleStatusAction | ProfileEditAction | null;
 
   beforeValue?: string;
   afterValue?: string;
 
   onApplied?: () => void;
+  /** 그사이 회원 등급이 바뀌어 거절됐을 때 (목록 새로고침용) */
+  onOutdated?: () => void;
 };
 
 export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
   const {
-    open,
     onClose,
     mode,
     targets,
@@ -49,6 +40,7 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
     beforeValue,
     afterValue,
     onApplied,
+    onOutdated,
   } = props;
 
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +49,10 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
   const [dormantReason, setDormantReason] = useState("");
 
   const firstName = targets[0]?.name ?? "";
-  const restCount = Math.max(targets.length - 1, 0);
+  const nextRole =
+    mode === "ROLE_STATUS" && action && isRoleStatusAction(action)
+      ? ROLE_ACTIONS[action].to
+      : null;
 
   const canConfirm = useMemo(() => {
     if (submitting) return false;
@@ -78,8 +73,6 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
     action,
     dormantReason,
   ]);
-
-  if (!open) return null;
 
   const onConfirm = async () => {
     try {
@@ -113,6 +106,13 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
 
       const data = await res.json().catch(() => ({}));
 
+      if (res.status === 409) {
+        window.alert(data?.message ?? "회원 등급이 그사이 바뀌었습니다. 다시 선택해 주세요.");
+        onOutdated?.();
+        onClose();
+        return;
+      }
+
       if (!res.ok || !data?.ok) {
         throw new Error(data?.message ?? `요청 처리 실패 (${res.status})\n다시 등록해 주세요.`);
       }
@@ -144,12 +144,26 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
 
         {/* Targets */}
         <div className="mt-4">
-          <div className="text-xs text-zinc-500">대상 회원</div>
-          <div className="mt-1 text-sm text-zinc-900">
-            {mode === "ROLE_STATUS"
-              ? `${firstName}${restCount > 0 ? ` 외 ${restCount}명` : ""}`
-              : firstName}
+          <div className="text-xs text-zinc-500">
+            대상 회원{mode === "ROLE_STATUS" && ` ${targets.length}명`}
           </div>
+          {nextRole ? (
+            <ul className="mt-1 max-h-48 divide-y divide-zinc-100 overflow-y-auto rounded-xl border border-zinc-200 px-3">
+              {targets.map((t) => (
+                <li
+                  key={t.member_id}
+                  className="flex items-center justify-between gap-3 py-2 text-sm"
+                >
+                  <span className="min-w-0 truncate font-medium text-zinc-900">{t.name}</span>
+                  <span className="shrink-0 text-zinc-500">
+                    {t.role} → <span className="font-semibold text-zinc-900">{nextRole}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-1 text-sm text-zinc-900">{firstName}</div>
+          )}
         </div>
 
         {/* Before / After */}
