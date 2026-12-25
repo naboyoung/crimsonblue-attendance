@@ -8,6 +8,7 @@ type BaseProps<T extends string> = {
   options: Option<T>[];
   className?: string;
   disabled?: boolean;
+  /** 항목이 많을 때: 간격을 줄이고, 그래도 넘치면 가로로 스크롤 */
   scroll?: boolean;
 };
 
@@ -24,7 +25,7 @@ type MultiProps<T extends string> = BaseProps<T> & {
 };
 
 export default function Segmented<T extends string>(props: SingleProps<T> | MultiProps<T>) {
-  const { options, className = '', disabled } = props;
+  const { options, className = '', disabled, scroll = false } = props;
 
   const isMulti = props.mode === 'multi';
 
@@ -59,7 +60,7 @@ export default function Segmented<T extends string>(props: SingleProps<T> | Mult
    * - inactive: text-slate-500 hover:text-slate-900
    */
   return (
-    <div className={['inline-flex w-full rounded-xl bg-slate-100 p-1', className].join(' ')}>
+    <div className={['inline-flex w-full rounded-xl bg-slate-100 p-1', scroll ? 'overflow-x-auto' : '', className].join(' ')}>
       {options.map((opt) => {
         const active = isActive(opt.value);
 
@@ -70,7 +71,8 @@ export default function Segmented<T extends string>(props: SingleProps<T> | Mult
             disabled={disabled}
             onClick={() => toggleValue(opt.value)}
             className={[
-              'flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium transition',
+              'flex-1 whitespace-nowrap rounded-lg py-2 text-xs font-medium transition',
+              scroll ? 'px-1' : 'px-2',
               active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900',
               disabled ? 'opacity-60' : '',
             ].join(' ')}

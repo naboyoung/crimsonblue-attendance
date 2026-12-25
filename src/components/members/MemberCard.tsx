@@ -67,33 +67,27 @@ export function MemberCard(props: { member: Member; onClick: () => void }) {
       onClick={onClick}
       className="w-full rounded-2xl border border-zinc-200 bg-white p-4 text-left shadow-sm transition hover:bg-zinc-50"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <div className="truncate text-base font-semibold text-zinc-900">
-              {member.name || "(이름 없음)"}
-            </div>
-            {newbie && <Badge variant="newbie">신입</Badge>}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="truncate text-base font-semibold text-zinc-900">
+            {member.name || "(이름 없음)"}
           </div>
-
-          <div className="mt-1 text-sm text-zinc-600">
-            {member.phone_number || "연락처없음"}
-          </div>
+          {newbie && <Badge variant="newbie">신입</Badge>}
         </div>
+        <Badge variant={roleToVariant(roleText)}>{roleText || "없음"}</Badge>
+      </div>
 
-        <div className="shrink-0 text-right">
-          <div className="flex justify-end">
-            <Badge variant={roleToVariant(roleText)}>{roleText || "없음"}</Badge>
-          </div>
-
-          <div className="mt-2 flex justify-end gap-2">
-            <Badge variant={schoolText ? "meeting_regular" : "muted"}>
-              {schoolText || "없음"}
-            </Badge>
-            <Badge variant={levelText ? "meeting_regular" : "muted"}>
-              {levelText || "없음"}
-            </Badge>
-          </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="whitespace-nowrap text-sm text-zinc-600">
+          {member.phone_number || "연락처없음"}
+        </div>
+        <div className="ml-auto flex gap-1.5">
+          <Badge variant={schoolText ? "meeting_regular" : "muted"}>
+            {schoolText || "없음"}
+          </Badge>
+          <Badge variant={levelText ? "meeting_regular" : "muted"}>
+            {levelText || "없음"}
+          </Badge>
         </div>
       </div>
     </button>

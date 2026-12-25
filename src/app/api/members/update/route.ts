@@ -7,6 +7,7 @@ import {
   isRoleStatusAction,
   type MemberRole,
 } from "@/lib/roleTransitions";
+import { normalizePhone } from "@/lib/phone";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID;
 
@@ -559,6 +560,14 @@ export async function POST(req: Request) {
         );
       }
 
+      const newValue = field === "phone_number" ? normalizePhone(afterValue) : afterValue;
+      if (!newValue) {
+        return NextResponse.json(
+          { ok: false, message: "휴대폰 번호 형식이 올바르지 않습니다. (예: 010-1234-5678)" },
+          { status: 400 }
+        );
+      }
+
       const memberId = targetMemberIds[0];
       const row = memberMap.get(memberId);
       const name = String(row?.["name"] ?? "").trim();
@@ -567,8 +576,8 @@ export async function POST(req: Request) {
       const result = await applyMembersWithHistory(
         memberHeaders,
         members,
-        [{ memberId, patch: { [field]: afterValue, last_updated_at: changedAt } }],
-        [[makeHistoryId(), memberId, name, "PROFILE_EDIT", action, before, afterValue, changedBy, changedAt, ""]]
+        [{ memberId, patch: { [field]: newValue, last_updated_at: changedAt } }],
+        [[makeHistoryId(), memberId, name, "PROFILE_EDIT", action, before, newValue, changedBy, changedAt, ""]]
       );
       if (!result.ok) return failResponse(result);
       return NextResponse.json({ ok: true });
