@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ManageMode } from "./ManageModeTabs";
-import AutocompleteInput from "@/components/ui/AutocompleteInput";
+import { Input } from "@/components/ui/input";
 import Segmented from "@/components/ui/Segmented";
 
 export type PickMemberRole = "운영진" | "정회원" | "준회원" | "OB" | "휴면" | "탈퇴";
@@ -39,9 +39,19 @@ const FILTER_OPTIONS = [
   { label: "탈퇴", value: "탈퇴" },
 ] as const;
 
+/** 출석 미달 기준은 등급마다 다르다: 분기 = 운영진·정회원·준회원, 반기 = OB */
+function underMismatchMessage(filter: FilterValue | null, under: AttendanceUnder | null) {
+  if (!filter || !under || filter === "신입") return null;
+  if (under === "half" && filter !== "OB") return "반기 미달은 OB만 해당돼요.";
+  if (under === "quarter" && !["운영진", "정회원", "준회원"].includes(filter)) {
+    return "분기 미달은 운영진·정회원·준회원만 해당돼요.";
+  }
+  return null;
+}
+
 const UNDER_OPTIONS = [
   { label: "이번 분기 미달", value: "quarter" },
-  { label: "이번 반기 미달", value: "half" },
+  { label: "이번 반기 미달 (OB)", value: "half" },
 ] as const;
 
 function cx(...v: Array<string | false | undefined | null>) {
@@ -68,12 +78,10 @@ export function TargetMemberPicker(props: {
   const [list, setList] = useState<PickMember[]>([]);
   const [errorMessage, setErrorMessage] = useState<string>();
 
-  // ✅ MembersLookupPage와 동일 패턴: suggest 후보
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const suggestDebounceRef = useRef<number | null>(null);
-
   // ✅ 실시간 조회 디바운스
   const searchDebounceRef = useRef<number | null>(null);
+  // 마지막 조회 번호: 늦게 도착한 이전 조건의 결과를 무시하기 위한 값
+  const searchIdRef = useRef(0);
 
   const selectedIdSet = useMemo(
     () => new Set(selectedMembers.map((m) => m.member_id)),
@@ -95,6 +103,7 @@ export function TargetMemberPicker(props: {
   // ✅ runSearch (name/filter/under 기반)
   // =========================
   const runSearch = useCallback(async () => {
+    const searchId = ++searchIdRef.current;
     const q = name.trim();
     const hasName = q.length > 0;
     const hasRoleOrNewbie = selectedFilter !== null;
@@ -121,6 +130,7 @@ export function TargetMemberPicker(props: {
 
       const res = await fetch(`/api/members/lookup?${params.toString()}`);
       const data = await res.json().catch(() => null);
+      if (searchId !== searchIdRef.current) return;
 
       if (!res.ok || !data?.ok) {
         throw new Error(data?.message ?? "조회 실패");
@@ -130,6 +140,7 @@ export function TargetMemberPicker(props: {
       setList(members);
       setState(members.length ? "results" : "empty");
     } catch (e) {
+      if (searchId !== searchIdRef.current) return;
       setState("error");
       setErrorMessage(e instanceof Error ? e.message : "조회 오류");
     }
@@ -153,45 +164,6 @@ export function TargetMemberPicker(props: {
       }
     };
   }, [name, selectedFilter, attendanceUnder, runSearch, listVersion]);
-
-  // =========================
-  // ✅ Suggestions (Name prefix)
-  // =========================
-  useEffect(() => {
-    const q = name.trim();
-
-    if (!q) {
-      setSuggestions([]);
-      return;
-    }
-
-    if (suggestDebounceRef.current) {
-      window.clearTimeout(suggestDebounceRef.current);
-    }
-
-    suggestDebounceRef.current = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams();
-        params.set("prefix", q);
-
-        const res = await fetch(`/api/members/suggest?${params.toString()}`);
-        const data = await res.json().catch(() => null);
-
-        if (!res.ok || !data?.ok) throw new Error();
-
-        const list = (data.suggestions ?? []) as string[];
-        setSuggestions(list);
-      } catch {
-        setSuggestions([]);
-      }
-    }, 250);
-
-    return () => {
-      if (suggestDebounceRef.current) {
-        window.clearTimeout(suggestDebounceRef.current);
-      }
-    };
-  }, [name]);
 
   // =========================
   // ✅ selection helpers
@@ -271,16 +243,16 @@ export function TargetMemberPicker(props: {
 
       {/* Search */}
       <div className="mt-4 space-y-2">
-        <AutocompleteInput
+        <Input
           value={name}
-          onChange={setName}
-          options={suggestions}
+          onChange={(e) => setName(e.target.value)}
           placeholder="이름으로 검색"
-          noResultsText="검색 결과가 없습니다."
+          aria-label="회원 이름 검색"
+          autoComplete="off"
         />
 
         <div className="text-xs text-zinc-500">
-          입력하면 실시간으로 조회됩니다. (후보 선택도 가능)
+          입력하면 아래 목록에 바로 표시됩니다.
         </div>
       </div>
 
@@ -317,7 +289,7 @@ export function TargetMemberPicker(props: {
           />
         </div>
 
-        <div className="text-xs text-zinc-500">{hint}</div>
+        <div className="break-keep text-xs text-zinc-500">{hint}</div>
       </div>
       
       {/* 구분선 */}
@@ -371,7 +343,9 @@ export function TargetMemberPicker(props: {
         )}
 
         {state === "empty" && (
-          <div className="py-3 text-sm text-zinc-500">결과 없음</div>
+          <div className="break-keep py-3 text-sm text-zinc-500">
+            {underMismatchMessage(selectedFilter, attendanceUnder) ?? "결과 없음"}
+          </div>
         )}
 
         {state === "results" && (

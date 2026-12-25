@@ -19,6 +19,7 @@ import {
   commonRoleActions,
   type RoleStatusAction,
 } from "@/lib/roleTransitions";
+import { normalizePhone } from "@/lib/phone";
 
 type CurrentProfile = {
   member_id: string;
@@ -173,7 +174,7 @@ export default function MembersManagePage() {
   }, [mode, selectedMembers.length, roleAction, profileLoading, canApplyProfileEdit]);
 
   return (
-    <div className="mx-auto max-w-md px-4 pb-34">
+    <div className="mx-auto max-w-md pb-34">
       {/* ✅ Toast */}
       {toast && (
         <div className="fixed top-4 left-0 right-0 z-[60] flex justify-center px-4">
@@ -278,7 +279,13 @@ export default function MembersManagePage() {
           actionLabel={actionLabel}
           action={mode === "PROFILE_EDIT" ? profileAction : roleAction}
           beforeValue={mode === "PROFILE_EDIT" ? beforeValue : undefined}
-          afterValue={mode === "PROFILE_EDIT" ? afterValue : undefined}
+          afterValue={
+            mode !== "PROFILE_EDIT"
+              ? undefined
+              : profileAction === "UPDATE_PHONE"
+              ? normalizePhone(afterValue) ?? afterValue
+              : afterValue
+          }
           onApplied={() => {
             showToast("변경이 반영되었습니다.");
             resetAndReload();

@@ -7,7 +7,7 @@ import { MemberListPanel } from "@/components/members/MemberListPanel";
 import { MemberProfileSheet } from "@/components/members/MemberProfileSheet";
 import type { Member } from "@/components/members/MemberCard";
 
-import AutocompleteInput from "@/components/ui/AutocompleteInput";
+import { Input } from "@/components/ui/input";
 import Segmented from "@/components/ui/Segmented";
 
 type ViewState = "idle" | "loading" | "empty" | "results" | "error";
@@ -46,15 +46,11 @@ export default function MembersLookupPage() {
   const [activeMember, setActiveMember] = useState<Member | null>(null);
 
   /* =====================
-   * Autocomplete Suggestions
-   * ===================== */
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-
-  /* =====================
    * Debounce refs
    * ===================== */
   const searchDebounceRef = useRef<number | null>(null);
-  const suggestDebounceRef = useRef<number | null>(null);
+  // 마지막 조회 번호: 늦게 도착한 이전 조건의 결과를 무시하기 위한 값
+  const searchIdRef = useRef(0);
 
   /* =====================
    * Filter parsing
@@ -84,6 +80,7 @@ export default function MembersLookupPage() {
    * Search Logic
    * ===================== */
   const runSearch = useCallback(async () => {
+    const searchId = ++searchIdRef.current;
     const q = name.trim();
     const hasName = q.length > 0;
     const hasFilter = selectedFilter !== null;
@@ -106,7 +103,8 @@ export default function MembersLookupPage() {
       if (isNewbie) params.set("newbie", "1");
 
       const res = await fetch(`/api/members/lookup?${params.toString()}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (searchId !== searchIdRef.current) return;
 
       if (!res.ok || !data?.ok) {
         throw new Error(data?.message ?? "조회 실패");
@@ -116,6 +114,7 @@ export default function MembersLookupPage() {
       setMembers(list);
       setState(list.length ? "results" : "empty");
     } catch (e) {
+      if (searchId !== searchIdRef.current) return;
       setMembers([]);
       setState("error");
       setErrorMessage(e instanceof Error ? e.message : "Unknown error");
@@ -137,45 +136,6 @@ export default function MembersLookupPage() {
       if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
     };
   }, [name, selectedFilter, runSearch]);
-
-  /* =====================
-   * Suggestions (Name prefix)
-   * ===================== */
-  useEffect(() => {
-    const q = name.trim();
-
-    if (!q) {
-      setSuggestions([]);
-      return;
-    }
-
-    if (suggestDebounceRef.current) {
-      window.clearTimeout(suggestDebounceRef.current);
-    }
-
-    suggestDebounceRef.current = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams();
-        params.set("prefix", q);
-
-        const res = await fetch(`/api/members/suggest?${params.toString()}`);
-        const data = await res.json();
-
-        if (!res.ok || !data?.ok) throw new Error();
-
-        const list = (data.suggestions ?? []) as string[];
-        setSuggestions(list);
-      } catch {
-        setSuggestions([]);
-      }
-    }, 250);
-
-    return () => {
-      if (suggestDebounceRef.current) {
-        window.clearTimeout(suggestDebounceRef.current);
-      }
-    };
-  }, [name]);
 
   /* =====================
    * Segmented options
@@ -213,7 +173,7 @@ export default function MembersLookupPage() {
    * Render
    * ===================== */
   return (
-    <div className="mx-auto min-h-dvh max-w-md bg-[rgb(var(--bg))] px-4 pb-10 text-[rgb(var(--fg))]">
+    <div className="mx-auto min-h-dvh max-w-md bg-[rgb(var(--bg))] pb-10 text-[rgb(var(--fg))]">
       {/* 상단 헤더는 기존 프로젝트 구조에 따라 다른 컴포넌트가 있을 수 있어
          여기서는 페이지 단 파일만 기준으로 유지 (goBack은 필요 시 연결) */}
 
@@ -222,19 +182,19 @@ export default function MembersLookupPage() {
         {/* Section title + description (출석등록 톤에 맞춰 추후 CardSection 컴포넌트로 통일 가능) */}
         <div className="mb-3">
           <div className="text-base font-semibold">회원 조회</div>
-          <div className="mt-1 text-xs text-zinc-500">
+          <div className="mt-1 break-keep text-xs text-zinc-500">
             이름 검색 또는 필터로 회원 정보를 확인할 수 있어요.
           </div>
         </div>
 
         {/* Search */}
         <div className="space-y-2">
-          <AutocompleteInput
+          <Input
             value={name}
-            onChange={setName}
-            options={suggestions}
+            onChange={(e) => setName(e.target.value)}
             placeholder="이름으로 검색"
-            noResultsText="검색 결과가 없습니다."
+            aria-label="회원 이름 검색"
+            autoComplete="off"
           />
         </div>
 
@@ -253,7 +213,7 @@ export default function MembersLookupPage() {
         </div>
 
         {/* Hint */}
-        <div className="mt-2 text-xs text-zinc-500">{hint}</div>
+        <div className="mt-2 break-keep text-xs text-zinc-500">{hint}</div>
 
         {/* Results */}
         <div className="mt-4">
