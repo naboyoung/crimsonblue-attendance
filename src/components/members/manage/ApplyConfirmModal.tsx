@@ -130,8 +130,8 @@ export function ApplyConfirmModal(props: ApplyConfirmModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40 pb-16">
-      <div className="w-full rounded-t-2xl bg-white p-5">
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40">
+      <div className="w-full rounded-t-2xl bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom))]">
         {/* Header */}
         <div className="text-lg font-bold text-zinc-900">
           {mode === "PROFILE_EDIT" ? "회원정보 수정" : "등급 / 상태 변경"}
