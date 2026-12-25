@@ -21,6 +21,13 @@ type DashboardData = {
   quarterLabel: string;
 };
 
+/**
+ * 마지막으로 받은 대시보드 데이터.
+ * 다른 탭에 다녀와도 스켈레톤 대신 바로 보여주고, 뒤에서 최신 값으로 갱신한다.
+ * 메모리에만 두므로 새로고침·로그아웃하면 사라진다.
+ */
+let cachedDashboard: DashboardData | null = null;
+
 type TopFilter = "전체" | "운영진" | "일반회원";
 
 const RANK_EMOJI = ["🥇", "🥈", "🥉"];
@@ -33,8 +40,8 @@ const STAT_ITEMS: { key: string; label: string }[] = [
 ];
 
 export function HomeDashboard() {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardData | null>(() => cachedDashboard);
+  const [loading, setLoading] = useState(() => cachedDashboard === null);
   const [error, setError] = useState("");
   const [topFilter, setTopFilter] = useState<TopFilter>("전체");
 
@@ -43,7 +50,9 @@ export function HomeDashboard() {
       .then((r) => r.json())
       .then((json) => {
         if (!json?.ok) throw new Error(json?.message ?? "조회 실패");
+        cachedDashboard = json;
         setData(json);
+        setError("");
       })
       .catch((e) => setError(e instanceof Error ? e.message : "오류"))
       .finally(() => setLoading(false));
@@ -71,7 +80,7 @@ export function HomeDashboard() {
               <Skeleton key={i} className="h-8 w-14" />
             ))}
           </div>
-        ) : error ? (
+        ) : error && !data ? (
           <div className="mt-2 text-xs text-red-500">{error}</div>
         ) : data ? (
           <>
@@ -117,6 +126,11 @@ export function HomeDashboard() {
                 </div>
               ))}
             </div>
+            {error && (
+              <div className="mt-2 text-xs text-red-500">
+                최신 정보를 불러오지 못해 이전 내용을 보여드리고 있어요.
+              </div>
+            )}
           </>
         ) : null}
       </div>

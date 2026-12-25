@@ -18,7 +18,7 @@ npm run lint     # ESLint 실행
 
 크림슨블루 클라이밍 크루의 출석 관리 웹앱 (PWA). **DB 없음 — Google Sheets가 유일한 데이터 저장소**.
 
-- **스택**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Radix UI (Dialog/Select), Sonner (toast), `googleapis`, `bcryptjs`
+- **스택**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Radix UI (Dialog/Select), Sonner (toast), `@googleapis/sheets`, `bcryptjs`
 - **배포 대상**: 모바일 우선 PWA. iOS 홈화면 추가 지원.
 
 ---
@@ -85,6 +85,7 @@ Page (Client)
                  └─ googleSheets.ts  ──►  Google Sheets API
 ```
 
+- **`sheetsClient.ts`**: Google Sheets 클라이언트 생성·재사용(인증 토큰 재사용). 새 코드에서 직접 JWT를 만들지 말고 여기의 `getSheetsClient`를 사용.
 - **`googleSheets.ts`**: `readSheetObjects`, `updateRowByKey`, `upsertRowByCompositeKey`, `appendRows`, `nowKSTString` 등 공통 유틸. **모든 시간은 KST(UTC+9)**로 저장.
 - **`attendanceService.ts`**: 출석 등록 시 Members + ScoreRule 시트를 참조해 score를 자동 계산 후 AttendanceHistory에 append.
 - **`app/api/members/update/route.ts`**: 회원 등급/상태 변경·개인정보 수정. 변경자가 활동 중인 `운영진`인지 검증하고, Members 변경(한 번의 batchUpdate)과 MemberInfoHistory 기록이 **모두 성공했을 때만** 남긴다. 이력 기록 실패 시 Members를 변경 전 값으로 롤백.
