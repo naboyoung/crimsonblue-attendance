@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSheetsClient } from "@/lib/server/sheetsClient";
 import { MIN_QUARTER_SCORE, MIN_HALF_SCORE_OB } from "@/lib/attendanceRules";
+import {
+  ROLE_ACTIONS,
+  canApplyRoleAction,
+  isRoleStatusAction,
+  type MemberRole,
+} from "@/lib/roleTransitions";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID;
 
@@ -8,7 +14,6 @@ const MEMBERS_SHEET = "Members";
 const ATTENDANCE_SHEET = "AttendanceHistory";
 const MEMBER_INFO_HISTORY_SHEET = "MemberInfoHistory";
 
-type MemberRole = "운영진" | "정회원" | "준회원" | "OB" | "휴면" | "탈퇴";
 type MemberRow = Record<string, string>;
 
 function normalizeBool(v: string) {
@@ -472,23 +477,26 @@ export async function POST(req: Request) {
 
     // ✅ ROLE_STATUS: role 업데이트 + History append (전부 성공했을 때만 남음)
     if (mode === "ROLE_STATUS") {
-      const actionToRole: Record<string, MemberRole | null> = {
-        PROMOTE_TO_STAFF: "운영진",
-        DEMOTE_FROM_STAFF: "정회원",
-        SET_ASSOCIATE: "준회원",
-        UNSET_ASSOCIATE_TO_REGULAR: "정회원",
-        SET_OB: "OB",
-        UNSET_OB_TO_REGULAR: "정회원",
-        SET_DORMANT: "휴면",
-        UNSET_DORMANT_TO_REGULAR: "정회원",
-        SET_WITHDRAWN: "탈퇴",
-      };
-
-      const nextRole = actionToRole[action];
-      if (!nextRole) {
+      if (!isRoleStatusAction(action)) {
         return NextResponse.json(
           { ok: false, message: `지원하지 않는 action: ${action}` },
           { status: 400 }
+        );
+      }
+      const nextRole = ROLE_ACTIONS[action].to;
+
+      // ✅ 현재 등급에서 불가능한 변경이 한 명이라도 있으면 아무것도 반영하지 않음
+      const invalid = targetMemberIds
+        .map((id) => memberMap.get(id))
+        .filter((m) => !canApplyRoleAction(action, String(m?.["role"] ?? "").trim()));
+      if (invalid.length > 0) {
+        const names = invalid.map((m) => `${m?.["name"]}(${m?.["role"] || "등급 없음"})`).join(", ");
+        return NextResponse.json(
+          {
+            ok: false,
+            message: `'${ROLE_ACTIONS[action].label}'을(를) 적용할 수 없는 회원이 있어 아무것도 반영하지 않았습니다.\n${names}\n회원을 다시 선택해 주세요.`,
+          },
+          { status: 409 }
         );
       }
 

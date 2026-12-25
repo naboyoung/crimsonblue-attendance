@@ -91,6 +91,7 @@ Page (Client)
 - **`app/api/members/update/route.ts`**: 회원 등급/상태 변경·개인정보 수정. 변경자가 활동 중인 `운영진`인지 검증하고, Members 변경(한 번의 batchUpdate)과 MemberInfoHistory 기록이 **모두 성공했을 때만** 남긴다. 이력 기록 실패 시 Members를 변경 전 값으로 롤백.
 - **`myAuthLock.ts`**: 크루원 자기 조회 시도 횟수 제한. 같은 이름으로 3회 틀리면 15분 잠금 (`MyAuthLock` 시트). 시트 오류 시에는 조회를 막지 않음.
 - **`src/lib/kstNow.ts`**: 분기/반기 판정용 KST "지금". 서버(UTC)에서도 한국 날짜 기준으로 계산.
+- **`src/lib/roleTransitions.ts`**: 등급/상태 변경 규칙(어떤 등급에서 어떤 등급으로 가능한지). 화면과 서버가 함께 사용하며, 불가능한 변경은 서버가 409로 거절. 정회원 → 준회원은 정책상 없음.
 - **`src/lib/attendanceRules.ts`**: 출석 커트라인 상수(분기 4점 / OB 반기 6점). 기준 변경 시 여기만 수정.
 - **`settingsStore.ts`**: Settings 시트를 key-value 스토어로 사용. 비밀번호 해시 저장/검증.
 - **`calendarMemoService.ts`**: CalendarMemo 시트 CRUD. 삭제는 `is_deleted: "TRUE"` 소프트 삭제.

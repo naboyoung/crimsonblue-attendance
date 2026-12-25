@@ -52,8 +52,10 @@ export function TargetMemberPicker(props: {
   mode: ManageMode;
   selectedMembers: PickMember[];
   onChangeSelectedMembers: (next: PickMember[]) => void;
+  /** 값이 바뀌면 현재 조건으로 목록을 다시 조회 */
+  listVersion?: number;
 }) {
-  const { mode, selectedMembers, onChangeSelectedMembers } = props;
+  const { mode, selectedMembers, onChangeSelectedMembers, listVersion } = props;
   const canMulti = mode === "ROLE_STATUS";
 
   const [name, setName] = useState("");
@@ -150,7 +152,7 @@ export function TargetMemberPicker(props: {
         window.clearTimeout(searchDebounceRef.current);
       }
     };
-  }, [name, selectedFilter, attendanceUnder, runSearch]);
+  }, [name, selectedFilter, attendanceUnder, runSearch, listVersion]);
 
   // =========================
   // ✅ Suggestions (Name prefix)

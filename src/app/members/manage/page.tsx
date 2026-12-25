@@ -8,15 +8,17 @@ import {
   type PickMember,
   type PickMemberRole,
 } from "@/components/members/manage/TargetMemberPicker";
-import {
-  RoleStatusActionForm,
-  type RoleStatusAction,
-} from "@/components/members/manage/RoleStatusActionForm";
+import { RoleStatusActionForm } from "@/components/members/manage/RoleStatusActionForm";
 import {
   ProfileEditForm,
   type ProfileEditAction,
 } from "@/components/members/manage/ProfileEditForm";
 import { ApplyConfirmModal } from "@/components/members/manage/ApplyConfirmModal";
+import {
+  ROLE_ACTIONS,
+  commonRoleActions,
+  type RoleStatusAction,
+} from "@/lib/roleTransitions";
 
 type CurrentProfile = {
   member_id: string;
@@ -33,24 +35,14 @@ const PROFILE_ACTION_LABEL: Record<ProfileEditAction, string> = {
   UPDATE_LEVEL: "레벨 변경",
 };
 
-const ROLE_ACTION_LABEL: Record<RoleStatusAction, string> = {
-  PROMOTE_TO_STAFF: "운영진 등록",
-  DEMOTE_FROM_STAFF: "운영진 해제",
-  SET_ASSOCIATE: "준회원 등록",
-  UNSET_ASSOCIATE_TO_REGULAR: "준회원 해제",
-  SET_OB: "OB 전환",
-  UNSET_OB_TO_REGULAR: "OB 해제(정회원 전환)",
-  SET_DORMANT: "휴면 처리",
-  UNSET_DORMANT_TO_REGULAR: "휴면 해제",
-  SET_WITHDRAWN: "탈퇴 처리",
-};
-
 export default function MembersManagePage() {
   const router = useRouter();
 
   const [mode, setMode] = useState<ManageMode>("ROLE_STATUS");
   const [selectedMembers, setSelectedMembers] = useState<PickMember[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // 값이 바뀌면 회원 목록을 다시 조회한다 (변경 반영 후 예전 등급이 남지 않도록)
+  const [listVersion, setListVersion] = useState(0);
 
   // ROLE_STATUS
   const [roleAction, setRoleAction] = useState<RoleStatusAction | null>(null);
@@ -84,6 +76,7 @@ export default function MembersManagePage() {
       selectedMembers.map((m) => ({
         member_id: m.member_id,
         name: m.name,
+        role: m.role,
       })),
     [selectedMembers]
   );
@@ -91,12 +84,28 @@ export default function MembersManagePage() {
   const actionLabel = useMemo(() => {
     if (mode === "PROFILE_EDIT") return PROFILE_ACTION_LABEL[profileAction];
     if (!roleAction) return "";
-    return ROLE_ACTION_LABEL[roleAction];
+    return ROLE_ACTIONS[roleAction].label;
   }, [mode, profileAction, roleAction]);
 
   const goBack = () => {
     if (typeof window !== "undefined" && window.history.length > 1) router.back();
     else router.push("/");
+  };
+
+  // 선택이 바뀌어 더 이상 모두에게 적용할 수 없는 작업이면 함께 해제한다
+  const onChangeSelectedMembers = (next: PickMember[]) => {
+    setSelectedMembers(next);
+    setRoleAction((prev) =>
+      prev && commonRoleActions(next.map((m) => m.role)).includes(prev) ? prev : null
+    );
+  };
+
+  const resetAndReload = () => {
+    setSelectedMembers([]);
+    setRoleAction(null);
+    setAfterValue("");
+    setBeforeValue("");
+    setListVersion((v) => v + 1);
   };
 
   const onChangeMode = (next: ManageMode) => {
@@ -219,7 +228,8 @@ export default function MembersManagePage() {
           key={mode}
           mode={mode}
           selectedMembers={selectedMembers}
-          onChangeSelectedMembers={setSelectedMembers}
+          onChangeSelectedMembers={onChangeSelectedMembers}
+          listVersion={listVersion}
         />
       </div>
 
@@ -259,24 +269,23 @@ export default function MembersManagePage() {
         </button>
       </div>
 
-      {/* Confirm Modal */}
-      <ApplyConfirmModal
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        mode={mode}
-        targets={targets}
-        actionLabel={actionLabel}
-        action={mode === "PROFILE_EDIT" ? profileAction : (roleAction as any)}
-        beforeValue={mode === "PROFILE_EDIT" ? beforeValue : undefined}
-        afterValue={mode === "PROFILE_EDIT" ? afterValue : undefined}
-        onApplied={() => {
-          showToast("변경이 반영되었습니다.");
-          setSelectedMembers([]);
-          setRoleAction(null);
-          setAfterValue("");
-          setBeforeValue("");
-        }}
-      />
+      {/* Confirm Modal: 열 때마다 새로 만들어 이전 사유·이름이 남지 않게 한다 */}
+      {confirmOpen && (
+        <ApplyConfirmModal
+          onClose={() => setConfirmOpen(false)}
+          mode={mode}
+          targets={targets}
+          actionLabel={actionLabel}
+          action={mode === "PROFILE_EDIT" ? profileAction : roleAction}
+          beforeValue={mode === "PROFILE_EDIT" ? beforeValue : undefined}
+          afterValue={mode === "PROFILE_EDIT" ? afterValue : undefined}
+          onApplied={() => {
+            showToast("변경이 반영되었습니다.");
+            resetAndReload();
+          }}
+          onOutdated={resetAndReload}
+        />
+      )}
     </div>
   );
 }
