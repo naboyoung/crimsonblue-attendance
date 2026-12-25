@@ -1,25 +1,4 @@
-import { google } from 'googleapis';
-
-type SheetsClient = ReturnType<typeof google.sheets>;
-
-function getSheetsClient(): SheetsClient {
-  const clientEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKeyRaw = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
-
-  if (!clientEmail || !privateKeyRaw) {
-    throw new Error('Missing Google service account env vars.');
-  }
-
-  const privateKey = privateKeyRaw.replace(/\\n/g, '\n');
-
-  const auth = new google.auth.JWT({
-    email: clientEmail,
-    key: privateKey,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets'],
-  });
-
-  return google.sheets({ version: 'v4', auth });
-}
+import { getSheetsClient } from './sheetsClient';
 
 function getSpreadsheetId(): string {
   const spreadsheetId = process.env.GOOGLE_SHEETS_ID;

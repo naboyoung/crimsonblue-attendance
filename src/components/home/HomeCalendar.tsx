@@ -48,6 +48,30 @@ function isSaturday(d: Date) {
 }
 
 /**
+ * 월별로 마지막으로 받은 일정과 요청 번호.
+ * 다시 볼 때 바로 보여주고 뒤에서 갱신한다. (메모리에만 보관)
+ */
+const memoCache = new Map<string, MonthMemoMap>();
+const latestRequest = new Map<string, number>();
+
+/** 일정을 받아 캐시에 저장. 더 늦게 보낸 요청이 있으면 null */
+async function fetchMonthMemos(month: string): Promise<MonthMemoMap | null> {
+  const requestId = (latestRequest.get(month) ?? 0) + 1;
+  latestRequest.set(month, requestId);
+
+  const res = await fetch(`/api/calendar-memo?month=${encodeURIComponent(month)}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`일정 조회 실패 (${res.status})`);
+  const json = await res.json();
+
+  if (latestRequest.get(month) !== requestId) return null;
+  const data: MonthMemoMap = json?.data ?? {};
+  memoCache.set(month, data);
+  return data;
+}
+
+/**
  * ✅ 모임유형 dot 컬러 매핑
  * - 프로젝트에서 이미 쓰는 색이 있으면 여기만 교체
  */
@@ -73,8 +97,11 @@ function Dot({ meetingType }: { meetingType: string }) {
  */
 export function HomeCalendar() {
   const [cursorMonth, setCursorMonth] = React.useState<Date>(() => new Date());
-  const [memoMap, setMemoMap] = React.useState<MonthMemoMap>({});
+  const [memoMap, setMemoMap] = React.useState<MonthMemoMap>(
+    () => memoCache.get(formatMonth(new Date())) ?? {}
+  );
   const [loading, setLoading] = React.useState(false);
+  const [loadError, setLoadError] = React.useState(false);
 
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [selectedDate, setSelectedDate] = React.useState<string>(() =>
@@ -113,23 +140,28 @@ export function HomeCalendar() {
 
   const monthStr = React.useMemo(() => formatMonth(cursorMonth), [cursorMonth]);
 
+  // 응답이 도착했을 때 다른 달을 보고 있으면 화면에 반영하지 않기 위한 값
+  const shownMonthRef = React.useRef(monthStr);
+
   const refresh = React.useCallback(async () => {
-    setLoading(true);
+    setLoadError(false);
+    setLoading(!memoCache.has(monthStr));
     try {
-      const res = await fetch(
-        `/api/calendar-memo?month=${encodeURIComponent(monthStr)}`,
-        { cache: "no-store" }
-      );
-      const json = await res.json();
-      setMemoMap(json?.data ?? {});
+      const data = await fetchMonthMemos(monthStr);
+      if (data && shownMonthRef.current === monthStr) setMemoMap(data);
+    } catch (e) {
+      console.error(e);
+      if (shownMonthRef.current === monthStr) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (shownMonthRef.current === monthStr) setLoading(false);
     }
   }, [monthStr]);
 
   React.useEffect(() => {
+    shownMonthRef.current = monthStr;
+    setMemoMap(memoCache.get(monthStr) ?? {});
     void refresh();
-  }, [refresh]);
+  }, [monthStr, refresh]);
 
   const monthStart = React.useMemo(() => startOfMonth(cursorMonth), [cursorMonth]);
   const monthEnd = React.useMemo(() => endOfMonth(cursorMonth), [cursorMonth]);
@@ -292,7 +324,11 @@ export function HomeCalendar() {
 
       {/* ✅ Loading (캘린더 아래로 이동 + 자리 고정) */}
       <div className="mt-2 min-h-[16px] text-center text-xs text-muted-foreground">
-        {loading ? "불러오는 중…" : ""}
+        {loading
+          ? "불러오는 중…"
+          : loadError
+          ? "일정을 새로 불러오지 못했어요."
+          : ""}
       </div>
 
       {/* Bottom Sheet */}

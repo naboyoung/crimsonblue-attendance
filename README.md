@@ -95,4 +95,4 @@ GOOGLE_SHEETS_ID=
 
 ## 기술 스택
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · Radix UI · Google Sheets API (`googleapis`) · bcryptjs · Vercel
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · Radix UI · Google Sheets API (`@googleapis/sheets`) · bcryptjs · Vercel

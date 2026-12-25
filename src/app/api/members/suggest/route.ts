@@ -1,27 +1,11 @@
 import { NextResponse } from "next/server";
-import { google } from "googleapis";
+import { getSheetsClient } from "@/lib/server/sheetsClient";
 
 export const runtime = "nodejs";
 
 const SHEET_ID = process.env.GOOGLE_SHEETS_ID;
-const CLIENT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-const PRIVATE_KEY = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY;
 
 const MEMBERS_SHEET = "Members";
-
-function getSheetsClient() {
-  if (!SHEET_ID) throw new Error("GOOGLE_SHEETS_ID가 없습니다.");
-  if (!CLIENT_EMAIL) throw new Error("GOOGLE_SERVICE_ACCOUNT_EMAIL이 없습니다.");
-  if (!PRIVATE_KEY) throw new Error("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY가 없습니다.");
-
-  const jwt = new google.auth.JWT({
-    email: CLIENT_EMAIL,
-    key: PRIVATE_KEY.replace(/\\n/g, "\n"),
-    scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-  });
-
-  return google.sheets({ version: "v4", auth: jwt });
-}
 
 async function getValues(rangeA1: string) {
   const sheets = getSheetsClient();
