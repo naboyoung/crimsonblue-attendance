@@ -58,14 +58,14 @@ export default function AttendanceConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 pb-16"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       {/* Bottom Sheet */}
       <div
-        className="w-full max-w-md rounded-t-3xl border border-slate-200 bg-white shadow-xl"
+        className="w-full max-w-md rounded-t-3xl border border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

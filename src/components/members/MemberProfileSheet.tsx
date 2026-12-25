@@ -57,7 +57,7 @@ export function MemberProfileSheet(props: {
       />
 
       {/* sheet */}
-      <div className="absolute bottom-0 left-0 right-0 mx-auto max-w-md rounded-t-3xl bg-white p-5 pb-20 shadow-2xl">
+      <div className="absolute bottom-0 left-0 right-0 mx-auto max-w-md rounded-t-3xl bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-2xl">
         {/* grip */}
         <div className="flex items-center justify-center">
           <div className="h-1.5 w-12 rounded-full bg-zinc-200" />

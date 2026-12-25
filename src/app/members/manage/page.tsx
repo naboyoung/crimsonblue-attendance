@@ -248,7 +248,7 @@ export default function MembersManagePage() {
       </div>
 
       {/* Bottom Action */}
-      <div className="fixed bottom-16 left-0 right-0 border-t border-zinc-200 bg-white p-4">
+      <div className="fixed bottom-0 left-0 right-0 border-t border-zinc-200 bg-white p-4 pb-[calc(76px+env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={() => setConfirmOpen(true)}
