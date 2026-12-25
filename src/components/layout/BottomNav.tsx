@@ -70,7 +70,8 @@ export default function BottomNav() {
   const pillRef = useRef<HTMLLIElement>(null);
   const prevRef = useRef<{ x: number; w: number } | null>(null);
 
-  const hidden = pathname.startsWith("/my");
+  // 로그인 전 화면과 크루원 조회 화면에서는 숨긴다
+  const hidden = pathname === "/login" || pathname.startsWith("/my");
   const activeIndex = NAV_ITEMS.findIndex((item) => isActive(pathname, item.href));
 
   // 라벨이 펼쳐지는 동안 탭 폭이 계속 변하므로 목표 위치를 매 프레임 다시 잰다

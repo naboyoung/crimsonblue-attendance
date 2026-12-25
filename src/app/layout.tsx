@@ -1,5 +1,6 @@
 import "./globals.css";
 import BottomNav from "@/components/layout/BottomNav";
+import SessionGuard from "@/components/layout/SessionGuard";
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "sonner";
 
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen bg-bg text-fg antialiased pb-[calc(72px+env(safe-area-inset-bottom))]">
         {children}
         <BottomNav />
+        <SessionGuard />
 
         {/* ✅ 전역 토스트 */}
         <Toaster position="top-center" richColors />
