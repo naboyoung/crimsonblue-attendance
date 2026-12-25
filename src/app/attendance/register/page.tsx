@@ -241,7 +241,8 @@ export default function AttendanceRegisterPage() {
   // 렌더
   // -----------------------------
   return (
-    <PageShell>
+    // 좌우 여백은 attendance/layout에서 이미 주므로 중복 제거
+    <PageShell className="px-0">
       <div className="space-y-3">
         {validationError && (
           <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">

@@ -26,7 +26,7 @@ export default function CardSection({
         <div className="min-w-0">
           <h2 className="text-base font-semibold leading-6">{title}</h2>
           {description ? (
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            <p className="mt-1 break-keep text-sm text-muted-foreground">{description}</p>
           ) : null}
         </div>
         {rightAction ? <div className="shrink-0">{rightAction}</div> : null}
