@@ -14,6 +14,9 @@ function isStaticAsset(pathname: string) {
     pathname.startsWith("/favicon") ||
     pathname.startsWith("/icons") ||
     pathname.startsWith("/images") ||
+    // 홈 화면 추가용: 브라우저가 로그인 쿠키 없이 요청하므로 공개해야 아이콘이 나온다
+    pathname === "/manifest.json" ||
+    pathname === "/apple-touch-icon.png" ||
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml"
   );
